@@ -1,0 +1,19 @@
+{
+  "listen": "127.0.0.1:18100",
+  "data_dir": "/data",
+  "library": "cd2",
+  "catalog_db": "/data/catalog/catalog.db",
+  "cd2_url": "http://127.0.0.1:19798",
+  "cd2_token": "",
+  "cd2_root": "/cloud/music",
+  "cd2_interval": 3,
+  "scan_workers": 4,
+  "cache_max_gb": 100,
+  "online_metadata": false,
+  "secure_cookies": true,
+  "trusted_proxies": [
+    "127.0.0.1",
+    "::1"
+  ],
+  "source_url": "https://github.com/ggttol/smplayer-music-server"
+}

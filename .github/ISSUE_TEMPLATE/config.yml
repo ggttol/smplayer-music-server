@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 部署文档 / Deployment Guide
+    url: https://github.com/ggttol/smplayer-music-server/blob/main/docs/deploy.zh-CN.md
+    about: 部署、反向代理、备份与排错请先查阅中文/英文部署指南（不提供任何音乐资源）。
+  - name: 安全漏洞私密报告 / Security Advisories
+    url: https://github.com/ggttol/smplayer-music-server/security/advisories/new
+    about: 发现安全问题请通过 GitHub 私密漏洞报告提交，切勿在公开 Issue 中披露。

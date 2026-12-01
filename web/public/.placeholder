@@ -1,0 +1,1 @@
+dist/ is built by `npm run build`; this file only keeps go:embed happy before the first build.

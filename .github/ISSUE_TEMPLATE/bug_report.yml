@@ -1,0 +1,42 @@
+name: 缺陷报告 / Bug Report
+description: 反馈 SMPlayer Music Server 的程序问题 / Report a bug in SMPlayer Music Server
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **重要提示 / Important Notice**
+        本项目不提供任何音乐资源，只提供技术支持。**不受理任何寻找音乐资源、网盘分享链接或破解相关的请求**，此类 Issue 将被直接关闭。
+        This project does not provide any music content; it only provides technical support. Requests for music files, cloud drive share links, or cracks are not accepted and will be closed.
+
+  - type: checkboxes
+    id: policy
+    attributes:
+      label: 提交前确认 / Confirmation
+      options:
+        - label: 我已确认本 Issue 仅涉及开源服务器端技术问题，不含任何音乐资源、网盘分享链接或破解请求。 / I confirm this issue is strictly about SMPlayer Music Server software and does not request music content, cloud share links, or cracks.
+          required: true
+        - label: 我已脱敏日志与配置中的个人域名、公网 IP、密码与令牌。 / I have redacted personal domains, IPs, passwords, and tokens from logs and configs.
+          required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本与部署方式 / Version & Deployment
+      placeholder: 例如：v1.0.0 · Docker Compose (Debian 13 amd64) / Binary + systemd
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤 / Description & Steps to Reproduce
+      placeholder: 请说明触发步骤、预期结果与实际结果（曲目示例请使用虚构名称）。
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志与配置片段 / Relevant Logs & Config (Redacted)
+      render: text

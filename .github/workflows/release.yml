@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/ggttol/smplayer-music-server
+          flavor: |
+            latest=auto
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  binaries:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build embedded web and admin frontends
+        run: |
+          npm --prefix web ci
+          npm --prefix web run build
+          npm --prefix admin ci
+          npm --prefix admin run build
+
+      - name: Build and package linux/amd64 and linux/arm64 release tarballs
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            pkg="smplayer-${VERSION}-linux-${arch}"
+            stage="dist/${pkg}"
+            mkdir -p "${stage}/deploy/systemd"
+            CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" \
+              go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+              -o "${stage}/smplayer" ./cmd/smplayer
+            cp LICENSE config.example.json "${stage}/"
+            cp deploy/systemd/smplayer.service \
+               deploy/systemd/smplayer-backup.service \
+               deploy/systemd/smplayer-backup.timer \
+               "${stage}/deploy/systemd/"
+            tar -C dist -czf "dist/${pkg}.tar.gz" "${pkg}"
+            rm -rf "${stage}"
+          done
+          (cd dist && sha256sum smplayer-*.tar.gz > SHA256SUMS)
+          ls -la dist
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "${VERSION}" >/dev/null 2>&1; then
+            gh release upload "${VERSION}" dist/smplayer-*.tar.gz dist/SHA256SUMS --clobber
+          else
+            gh release create "${VERSION}" \
+              dist/smplayer-*.tar.gz dist/SHA256SUMS \
+              --title "${VERSION}" \
+              --generate-notes
+          fi

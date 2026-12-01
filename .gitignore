@@ -1,0 +1,14 @@
+/web/node_modules/
+/web/dist/*
+!/web/dist/.placeholder
+/config/
+/data/
+/music/
+.env
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+/admin/node_modules/
+/admin/dist/*
+!/admin/dist/.placeholder

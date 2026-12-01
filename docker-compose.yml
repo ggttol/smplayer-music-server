@@ -1,0 +1,36 @@
+services:
+  smplayer:
+    image: ghcr.io/ggttol/smplayer-music-server:latest
+    # 从源码本地构建时运行：docker compose up -d --build
+    # 国内构建如需指定可选镜像源，可在 .env 中设置 APT_MIRROR / GOPROXY / NPM_REGISTRY
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        APT_MIRROR: ${APT_MIRROR:-}
+        GOPROXY: ${GOPROXY:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+    container_name: smplayer
+    user: "${SMPLAYER_UID:-1000}:${SMPLAYER_GID:-1000}"
+    init: true
+    restart: unless-stopped
+    ports:
+      # 默认仅监听本机回环地址，推荐配合 Caddy / nginx 反向代理提供 HTTPS。
+      # 若仅在受信任局域网内直接访问，可在 .env 中设置 SMPLAYER_BIND=0.0.0.0:18100
+      - "${SMPLAYER_BIND:-127.0.0.1:18100}:18100"
+    environment:
+      TZ: ${TZ:-UTC}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      # 仅首次建管理员时可临时在 .env 中设置，创建完成后请立即删除密码环境变量：
+      # SMPLAYER_ADMIN_USER: ${SMPLAYER_ADMIN_USER:-}
+      # SMPLAYER_ADMIN_PASSWORD: ${SMPLAYER_ADMIN_PASSWORD:-}
+    volumes:
+      - ./config:/config:ro
+      - ./data:/data
+      # 音乐目录始终以只读 (:ro) 方式挂载
+      - ${MUSIC_DIR:-./music}:/music:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

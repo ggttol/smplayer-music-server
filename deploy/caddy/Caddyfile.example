@@ -1,0 +1,19 @@
+# Replace music.example.com with your domain name.
+# In config.json:
+#   "listen": "127.0.0.1:18100" (or bind 127.0.0.1:18100 in docker-compose.yml)
+#   "secure_cookies": true
+#   "trusted_proxies": ["127.0.0.1", "::1"]
+music.example.com {
+	encode zstd gzip
+
+	# Flush streaming responses immediately without buffering.
+	reverse_proxy 127.0.0.1:18100 {
+		flush_interval -1
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}

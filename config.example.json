@@ -1,0 +1,18 @@
+{
+  "listen": "0.0.0.0:18100",
+  "data_dir": "/data",
+  "library": "local",
+  "music_dirs": [
+    "/music"
+  ],
+  "scan_interval_hours": 6,
+  "scan_workers": 4,
+  "cache_max_gb": 50,
+  "online_metadata": false,
+  "secure_cookies": false,
+  "trusted_proxies": [
+    "127.0.0.1",
+    "::1"
+  ],
+  "source_url": "https://github.com/ggttol/smplayer-music-server"
+}

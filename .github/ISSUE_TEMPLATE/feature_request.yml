@@ -1,0 +1,31 @@
+name: 功能建议 / Feature Request
+description: 为 SMPlayer Music Server 提出改进建议 / Suggest an improvement for SMPlayer Music Server
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **重要提示 / Important Notice**
+        本项目不提供任何音乐资源，只提供技术支持。**不受理任何音乐资源、网盘分享链接或破解相关的请求**。
+        This project does not provide any music content; it only provides technical support. Requests for music content, cloud share links, or cracks are not accepted.
+
+  - type: checkboxes
+    id: policy
+    attributes:
+      label: 提交前确认 / Confirmation
+      options:
+        - label: 我已确认本建议仅涉及开源服务器端功能改进，不含任何音乐资源、网盘分享链接或破解请求。 / I confirm this request is strictly about SMPlayer Music Server software and does not involve music resources, cloud share links, or cracks.
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与需求说明 / Use Case & Description
+      placeholder: 请描述你希望解决的问题与期望的行为。
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案或补充说明 / Alternatives or Additional Context
