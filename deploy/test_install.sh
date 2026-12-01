@@ -503,13 +503,19 @@ env["SMPLAYER_HEALTH_TIMEOUT"] = "5"
 
 # Run `cat install.sh | sh` in a new session attached to slave_fd as controlling tty (/dev/tty)
 cmd = f'cat "{install_sh}" | sh'
+import fcntl, termios
+def own_terminal():
+    # Linux: /dev/tty only opens once the session owns a controlling terminal
+    os.setsid()
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
 proc = subprocess.Popen(
     ["sh", "-c", cmd],
     stdin=slave_fd,
     stdout=slave_fd,
     stderr=slave_fd,
     env=env,
-    preexec_fn=os.setsid,
+    preexec_fn=own_terminal,
     close_fds=True,
 )
 os.close(slave_fd)
