@@ -251,6 +251,7 @@ func (c *Config) DBPath() string {
 	}
 	return p
 }
-func (c *Config) CacheDir() string   { return filepath.Join(c.DataDir, "cache") }
-func (c *Config) ArtDir() string     { return filepath.Join(c.DataDir, "art") }
-func (c *Config) SecretPath() string { return filepath.Join(c.DataDir, "secret.key") }
+func (c *Config) CacheDir() string      { return filepath.Join(c.DataDir, "cache") }
+func (c *Config) ArtDir() string        { return filepath.Join(c.DataDir, "art") }
+func (c *Config) SecretPath() string    { return filepath.Join(c.DataDir, "secret.key") }
+func (c *Config) SetupCodePath() string { return filepath.Join(c.DataDir, "setup-code.txt") }

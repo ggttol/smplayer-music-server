@@ -100,6 +100,12 @@ func LoginKeys(username, ip string) map[string]int {
 // so one visitor guessing codes cannot lock registration for everyone).
 func InviteKeys(ip string) map[string]int { return map[string]int{"invite:" + ip: 10} }
 
+// SetupKeys are the limiter keys for a first-time setup attempt (reuses the
+// per-IP login failure bucket and caps per-IP setup guesses).
+func SetupKeys(ip string) map[string]int {
+	return map[string]int{"setup:" + ip: limitPerUser, "ip:" + ip: limitPerIP}
+}
+
 func keysOf(m map[string]int) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

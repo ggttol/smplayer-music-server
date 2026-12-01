@@ -30,6 +30,7 @@ type Server struct {
 	S              *store.Store
 	Lib            *library.Lib
 	Auth           *auth.Auth
+	Setup          *auth.SetupState
 	Stream         *stream.Streamer
 	Art            *art.Art
 	Src            storage.Source
@@ -94,11 +95,12 @@ func (s *Server) Handler() http.Handler {
 	pub("POST /api/auth/login", s.login)
 	pub("POST /api/auth/register", s.register)
 	pub("POST /api/auth/logout", s.logout)
+	pub("POST /api/setup", s.setup)
 	pub("GET /android", s.androidPage)
 	pub("GET /android/{$}", s.androidPage)
 	pub("GET /android/{file}", s.androidFile)
 	pub("GET /api/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, map[string]any{"ok": true}) })
-	// 登录页和前端要知道注册模式、曲库模式、在线元数据状态及开源地址（AGPL-3.0 §13）
+	// 登录页和前端要知道首次设置状态、注册模式、曲库模式、在线元数据状态及开源地址（AGPL-3.0 §13）
 	pub("GET /api/auth/mode", func(w http.ResponseWriter, r *http.Request) {
 		mode := "local"
 		if s.Src != nil {
@@ -108,11 +110,19 @@ func (s *Server) Handler() http.Handler {
 		if srcURL == "" {
 			srcURL = config.DefaultSourceURL
 		}
+		setupNeeded := false
+		if n, err := s.Auth.UserCount(r.Context()); err == nil {
+			setupNeeded = n == 0
+			if n > 0 && s.Setup != nil {
+				s.Setup.Invalidate()
+			}
+		}
 		writeJSON(w, map[string]any{
 			"open_signup":     s.Auth.OpenSignup.Load(),
 			"library_mode":    mode,
 			"online_metadata": s.OnlineMetadata,
 			"source_url":      srcURL,
+			"setup_needed":    setupNeeded,
 		})
 	})
 

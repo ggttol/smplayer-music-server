@@ -235,7 +235,7 @@ async function req<T>(method: string, path: string, body?: unknown, signal?: Abo
     } catch {
       /* not json */
     }
-    if (r.status === 401 && onUnauthorized && !path.startsWith('/api/auth/')) onUnauthorized()
+    if (r.status === 401 && onUnauthorized && !path.startsWith('/api/auth/') && path !== '/api/setup') onUnauthorized()
     throw new ApiError(r.status, msg)
   }
   return r.json() as Promise<T>
@@ -254,11 +254,13 @@ export interface AuthMode {
   library_mode?: 'local' | 'cd2'
   online_metadata?: boolean
   source_url?: string
+  setup_needed?: boolean
 }
 
 export const api = {
   login: (username: string, password: string) => req<Me>('POST', '/api/auth/login', { username, password }),
   authMode: () => get<AuthMode>('/api/auth/mode'),
+  setup: (code: string, username: string, password: string) => req<Me>('POST', '/api/setup', { code, username, password }),
   register: (code: string, username: string, password: string) => req<Me>('POST', '/api/auth/register', { code, username, password }),
   logout: () => req('POST', '/api/auth/logout'),
   me: () => get<Me>('/api/me'),

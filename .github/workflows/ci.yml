@@ -65,3 +65,12 @@ jobs:
         run: |
           CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=v1.0.0" -o smplayer ./cmd/smplayer
           ./smplayer version
+
+      - name: Lint and test install.sh
+        run: |
+          sh -n install.sh
+          sh -n deploy/test_install.sh
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -s sh install.sh deploy/test_install.sh
+          fi
+          sh deploy/test_install.sh

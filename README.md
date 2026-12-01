@@ -52,32 +52,56 @@ SMPlayer Music Server 是一款开源、轻量的自建私有音乐服务器（G
 
 ## 5 分钟快速开始（Docker Compose）
 
-> 详细部署方式（群晖 NAS、Debian/Ubuntu 二进制 + systemd、从源码构建、Caddy/nginx HTTPS、备份与迁移等）请阅读 [中文部署指南](docs/deploy.zh-CN.md)（[English Deployment Guide](docs/deploy.en.md)）。
+> 详细部署方式（群晖 NAS 界面操作、Windows Docker Desktop、macOS、Debian/Ubuntu 二进制 + systemd、从源码构建、Caddy/nginx HTTPS、备份与迁移等）请阅读 [中文部署指南](docs/deploy.zh-CN.md)（[English Deployment Guide](docs/deploy.en.md)）。
 
-### 方式一：使用预构建镜像（`ghcr.io`）
+### 方式一：一条命令安装（推荐，Linux / macOS）
+
+已安装 Docker 与 Docker Compose v2 后，在终端执行：
 
 ```bash
-mkdir -p smplayer-deploy/config smplayer-deploy/data smplayer-deploy/music
-cd smplayer-deploy
+curl -fsSL https://raw.githubusercontent.com/ggttol/smplayer-music-server/main/install.sh | sh
 ```
 
-将音乐文件放入 `./music`（或稍后在 `.env` 中指定已有目录），下载示例文件并启动：
+如果习惯先看脚本再运行（推荐）：
 
 ```bash
+curl -fsSLO https://raw.githubusercontent.com/ggttol/smplayer-music-server/main/install.sh
+less install.sh
+sh install.sh
+```
+
+> **脚本行为说明**：
+> - **会做什么**：检查 Docker 与 Docker Compose v2；交互询问安装目录（默认 `./smplayer-music-server`）、本地音乐目录（支持空格和中文，只读 `:ro` 挂载）、是否允许局域网设备访问（默认允许）、监听端口（默认 `18100`）与时区；校验后写入 `config/config.json`、`.env`、`docker-compose.yml` 并设置 `UID/GID` 与 `data` 权限；启动容器等待健康检查，并输出本机/局域网访问地址、首次设置码与常用命令。若目标目录已安装，将自动识别为**升级**，只更新镜像，不覆盖现有配置与数据。支持 `--yes` 及环境变量无人值守运行（`sh install.sh --help`）。
+> - **不会做什么**：**不会自动安装 Docker、不会修改系统防火墙或路由器规则、不会修改/删除你的音乐文件、永不删除已有用户数据**。
+> - Windows 用户请查看 [Windows（Docker Desktop）部署章节](docs/deploy.zh-CN.md#4-windows-部署docker-desktop)；群晖 NAS 用户请查看 [群晖 NAS 界面部署章节](docs/deploy.zh-CN.md#3-群晖-nas-部署)。
+
+### 方式二：手动 Docker Compose 部署（备选）
+
+#### 使用预构建镜像（`ghcr.io`）
+
+```bash
+mkdir -p smplayer-music-server/config smplayer-music-server/data smplayer-music-server/music
+cd smplayer-music-server
+
 curl -fsSLO https://raw.githubusercontent.com/ggttol/smplayer-music-server/main/docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/ggttol/smplayer-music-server/main/config.example.json
 curl -fsSLO https://raw.githubusercontent.com/ggttol/smplayer-music-server/main/.env.example
 
 cp config.example.json config/config.json
 cp .env.example .env
-# 让容器能写 ./data：root 用户把目录交给 1000:1000，普通用户把自己的 UID/GID 写进 .env
-if [ "$(id -u)" -eq 0 ]; then chown -R 1000:1000 data; else sed -i "s/^SMPLAYER_UID=.*/SMPLAYER_UID=$(id -u)/; s/^SMPLAYER_GID=.*/SMPLAYER_GID=$(id -g)/" .env; fi
+# 按需编辑 .env（例如 MUSIC_DIR、SMPLAYER_BIND、TZ）。
+# Linux 让容器能写 ./data（跨平台写法，兼容 Linux 与 macOS；Docker Desktop/OrbStack 保留默认 1000:1000 即可）：
+if [ "$(id -u)" -eq 0 ]; then
+  chown -R 1000:1000 data
+else
+  sed "s/^SMPLAYER_UID=.*/SMPLAYER_UID=$(id -u)/; s/^SMPLAYER_GID=.*/SMPLAYER_GID=$(id -g)/" .env > .env.tmp && mv .env.tmp .env
+fi
 
 docker compose pull
 docker compose up -d
 ```
 
-### 方式二：从源码本地构建镜像（首次发布前或自行定制）
+#### 从源码本地构建镜像（或自行定制）
 
 ```bash
 git clone https://github.com/ggttol/smplayer-music-server.git
@@ -86,26 +110,31 @@ cd smplayer-music-server
 mkdir -p config data music
 cp config.example.json config/config.json
 cp .env.example .env
-if [ "$(id -u)" -eq 0 ]; then chown -R 1000:1000 data; else sed -i "s/^SMPLAYER_UID=.*/SMPLAYER_UID=$(id -u)/; s/^SMPLAYER_GID=.*/SMPLAYER_GID=$(id -g)/" .env; fi
+if [ "$(id -u)" -eq 0 ]; then
+  chown -R 1000:1000 data
+else
+  sed "s/^SMPLAYER_UID=.*/SMPLAYER_UID=$(id -u)/; s/^SMPLAYER_GID=.*/SMPLAYER_GID=$(id -g)/" .env > .env.tmp && mv .env.tmp .env
+fi
 
-# 默认全部使用官方上游镜像源；如需使用国内镜像源，可在 .env 中设置可选构建参数
+# 默认全部使用官方上游镜像源；如需使用可选构建参数，可在 .env 中设置
 docker compose up -d --build
 ```
 
-### 创建首个管理员并验证
+### 创建首个管理员（网页首次设置为主）与验证
 
-```bash
-# 检查健康状态
-curl -fsS http://127.0.0.1:18100/api/health
+1. **网页首次设置（推荐）**：服务首次启动且数据库尚无用户时，会自动生成一次性设置码并输出到容器日志与 `data/setup-code.txt`（一键安装脚本也会直接打印）。在浏览器打开访问地址（例如 `http://127.0.0.1:18100/` 或局域网地址），输入设置码即可创建首个管理员并自动登录，完成后设置码自动作废。
+2. **命令行创建（备选）**：
+   ```bash
+   # 检查健康状态
+   curl -fsS http://127.0.0.1:18100/api/health
 
-# 交互创建首个管理员账号（密码至少 8 位）
-docker compose exec smplayer smplayer useradd -config /config/config.json -admin admin
-```
+   # 交互创建首个管理员账号（密码至少 8 位）
+   docker compose exec smplayer smplayer useradd -config /config/config.json -admin admin
+   ```
 
 > **端口监听与反代重要提示**：
-> - `docker-compose.yml` 默认仅绑定到宿主机回环地址 **`127.0.0.1:18100`**，本机可直接访问 Web 播放器（`http://127.0.0.1:18100/`）和管理后台（`http://127.0.0.1:18100/admin/`）。
-> - 若需让**局域网内其他设备**（手机、电视、平板等）直接访问，请在 `.env` 中修改 `SMPLAYER_BIND=0.0.0.0:18100` 并重新执行 `docker compose up -d`（更推荐始终配合反代启用 HTTPS）。
-> - 若 Docker 运行在宿主机 Caddy / nginx 反向代理之后，**必须在 `config/config.json` 中配置 `trusted_proxies`**（包含 Docker 网桥网段，如 `["127.0.0.1", "::1", "172.16.0.0/12"]`）并开启 `"secure_cookies": true`；否则所有访客在容器内都会显示为同一个网桥网关 IP，**导致所有用户共用同一个登录失败次数限速桶**。详见 [反向代理与 HTTPS](docs/deploy.zh-CN.md#6-反向代理与-httpscaddy--nginx)。
+> - 一键安装脚本默认允许局域网访问（`SMPLAYER_BIND=0.0.0.0:18100`、`secure_cookies: false`）；手动模板 `.env.example` 默认仅绑定到宿主机回环地址 **`127.0.0.1:18100`**，如需局域网设备直连可改为 `SMPLAYER_BIND=0.0.0.0:18100` 并重新执行 `docker compose up -d`。
+> - **公网访问与 Subsonic 客户端必须启用 HTTPS**。若 Docker 运行在宿主机 Caddy / nginx 反向代理之后，**必须在 `config/config.json` 中配置 `trusted_proxies`**（包含 Docker 网桥网段，如 `["127.0.0.1", "::1", "172.16.0.0/12"]`）并开启 `"secure_cookies": true`；否则所有访客在容器内都会显示为同一个网桥网关 IP，**导致所有用户共用同一个登录失败次数限速桶**。详见 [反向代理与 HTTPS](docs/deploy.zh-CN.md#8-反向代理与-httpscaddy--nginx)。
 
 ---
 
@@ -167,7 +196,7 @@ docker compose exec smplayer smplayer useradd -config /config/config.json -admin
 
 1. **密码存储**：所有用户密码均以单向 `bcrypt` 哈希存储在 `users.pass_hash` 字段中，服务器**不存储明文密码，也不存在任何可逆加密的密码列**（早期数据库结构曾存在 `app_pass_enc` / `login_pass_enc` 字段，已在 schema v9 中清空且当前代码完全不再读写）。会话令牌在数据库中仅存储 SHA-256 哈希。
 2. **Subsonic 认证必须使用 HTTPS**：由于不保存可逆明文密码，Subsonic 接口仅支持密码认证（`p=` 明文或 `enc:` 十六进制编码），不支持 `token + salt`（MD5）或 `apiKey`。因此**切勿在明文 HTTP 公网环境中使用 Subsonic 客户端**，请务必通过 Caddy/nginx 反向代理或内置 TLS 启用 HTTPS。
-3. **首次建管理员**：无默认弱密码；无人注册时陌生人无法抢注管理员。只能通过命令行 `smplayer useradd -admin` 或一次性的 `SMPLAYER_ADMIN_USER` / `SMPLAYER_ADMIN_PASSWORD` 环境变量（仅在用户数为 0 时生效，完成后应立即移除）创建首个管理员。
+3. **首次建管理员**：无默认弱密码；无人注册时陌生人无法抢注管理员。数据库用户数为 0 时，启动仅在本地日志与 `data/setup-code.txt`（`0600`）中生成一次性高熵设置码供网页首次设置（含常量时间校验、全局错误次数作废、创建首个用户后立即失效并清理文件）；也保留命令行 `smplayer useradd -admin` 与一次性的 `SMPLAYER_ADMIN_USER` / `SMPLAYER_ADMIN_PASSWORD` 环境变量作为备选。
 4. **防 IP 伪造限速**：登录、注册和 Subsonic 认证共用失败次数限速。默认完全忽略 `X-Forwarded-For`，且始终忽略可由客户端伪造的 `X-Real-IP`；仅当直接连接对端位于 `trusted_proxies` 中时才从右向左解析 `X-Forwarded-For` 中的真实客户端 IP。
 5. **只读音乐目录与多层防误删**：音乐目录严格以只读方式打开，拒绝路径穿越（`..`）与指向 `music_dirs` 之外的符号链接；无权限子树/坏链接、空根目录（即使残留 `.DS_Store`/`lost+found`/`@eaDir` 等非音频文件）或变空的嵌套挂载点均会保留既有记录；若单次扫描将移除某根目录超 50% 且超 20 首既有音频，扫描器会自动拒绝标删，确属主动删除时可通过 `smplayer scan -allow-removals` 或管理后台确认执行。
 6. 漏洞上报请见 [SECURITY.md](SECURITY.md)。

@@ -24,6 +24,7 @@ export interface AuthMode {
   library_mode: 'local' | 'cd2'
   online_metadata: boolean
   source_url: string
+  setup_needed?: boolean
 }
 export interface Status {
   version: string
@@ -153,7 +154,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   } catch {
     throw new ApiError(0, '连不上服务器')
   }
-  if (session.me && ((res.status === 401 && !path.startsWith('/auth/')) || (res.status === 403 && path.startsWith('/admin/')))) onSignedOut.fn()
+  if (session.me && ((res.status === 401 && !path.startsWith('/auth/') && path !== '/setup') || (res.status === 403 && path.startsWith('/admin/')))) onSignedOut.fn()
   const data = await res.json().catch(() => null)
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `出错了（${res.status}）`, !!data?.need_confirm)
   return data as T
@@ -162,6 +163,7 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
 export const api = {
   me: () => req<Me>('GET', '/me'),
   authMode: () => req<AuthMode>('GET', '/auth/mode'),
+  setup: (code: string, username: string, password: string) => req<Me>('POST', '/setup', { code, username, password }),
   login: (username: string, password: string) => req<Me>('POST', '/auth/login', { username, password }),
   logout: () => req<unknown>('POST', '/auth/logout'),
 

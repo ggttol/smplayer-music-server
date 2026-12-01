@@ -52,32 +52,56 @@ SMPlayer Music Server is an open-source, lightweight, self-hosted personal music
 
 ## 5-Minute Quick Start (Docker Compose)
 
-> For detailed instructions (Synology NAS, Debian/Ubuntu binary + systemd, building from source, Caddy/nginx HTTPS, backup & restore, migration, and troubleshooting), see the [English Deployment Guide](docs/deploy.en.md) ([中文部署指南](docs/deploy.zh-CN.md)).
+> For detailed instructions (Synology NAS GUI setup, Windows Docker Desktop, macOS, Debian/Ubuntu binary + systemd, building from source, Caddy/nginx HTTPS, backup & restore, migration, and troubleshooting), see the [English Deployment Guide](docs/deploy.en.md) ([中文部署指南](docs/deploy.zh-CN.md)).
 
-### Option A: Pull Prebuilt Image (`ghcr.io`)
+### Option A: One-Command Install (Recommended, Linux / macOS)
+
+With Docker and Docker Compose v2 installed, run:
 
 ```bash
-mkdir -p smplayer-deploy/config smplayer-deploy/data smplayer-deploy/music
-cd smplayer-deploy
+curl -fsSL https://raw.githubusercontent.com/ggttol/smplayer-music-server/main/install.sh | sh
 ```
 
-Place your own music files into `./music` (or point `MUSIC_DIR` in `.env` to an existing folder), then download the templates and start the container:
+Prefer inspecting the script before running it (recommended):
 
 ```bash
+curl -fsSLO https://raw.githubusercontent.com/ggttol/smplayer-music-server/main/install.sh
+less install.sh
+sh install.sh
+```
+
+> **What `install.sh` Does & Does Not Do**:
+> - **Does**: Checks Docker and Docker Compose v2; asks for install directory (default `./smplayer-music-server`), local music directory (supports spaces and Unicode, mounted read-only `:ro`), LAN access (default enabled), port (default `18100`), and timezone; validates and writes `config/config.json`, `.env`, and `docker-compose.yml` with matching `UID/GID` and `data/` permissions; starts the container, waits for health check, and prints local/LAN URLs, the first-run setup code, and common commands. Re-running on an existing install automatically **upgrades** the image only without touching existing config or data. Supports `--yes` and env vars for unattended runs (`sh install.sh --help`).
+> - **Does NOT**: **Never installs Docker automatically, never modifies firewall or router rules, never alters or deletes your music files, and never deletes existing user data**.
+> - On Windows, see [Windows (Docker Desktop) Deployment](docs/deploy.en.md#4-windows-deployment-docker-desktop); on Synology NAS, see [Synology NAS GUI Deployment](docs/deploy.en.md#3-synology-nas-deployment).
+
+### Option B: Manual Docker Compose Deployment (Alternative)
+
+#### Pull Prebuilt Image (`ghcr.io`)
+
+```bash
+mkdir -p smplayer-music-server/config smplayer-music-server/data smplayer-music-server/music
+cd smplayer-music-server
+
 curl -fsSLO https://raw.githubusercontent.com/ggttol/smplayer-music-server/main/docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/ggttol/smplayer-music-server/main/config.example.json
 curl -fsSLO https://raw.githubusercontent.com/ggttol/smplayer-music-server/main/.env.example
 
 cp config.example.json config/config.json
 cp .env.example .env
-# Let the container write to ./data: root hands it to 1000:1000, other users put their UID/GID into .env
-if [ "$(id -u)" -eq 0 ]; then chown -R 1000:1000 data; else sed -i "s/^SMPLAYER_UID=.*/SMPLAYER_UID=$(id -u)/; s/^SMPLAYER_GID=.*/SMPLAYER_GID=$(id -g)/" .env; fi
+# Edit .env as needed (MUSIC_DIR, SMPLAYER_BIND, TZ).
+# On Linux, align ./data permissions (portable across Linux & macOS; Docker Desktop/OrbStack work with default 1000:1000):
+if [ "$(id -u)" -eq 0 ]; then
+  chown -R 1000:1000 data
+else
+  sed "s/^SMPLAYER_UID=.*/SMPLAYER_UID=$(id -u)/; s/^SMPLAYER_GID=.*/SMPLAYER_GID=$(id -g)/" .env > .env.tmp && mv .env.tmp .env
+fi
 
 docker compose pull
 docker compose up -d
 ```
 
-### Option B: Build Locally from Source (Before First Release or Custom Builds)
+#### Build Locally from Source (or Custom Builds)
 
 ```bash
 git clone https://github.com/ggttol/smplayer-music-server.git
@@ -86,26 +110,31 @@ cd smplayer-music-server
 mkdir -p config data music
 cp config.example.json config/config.json
 cp .env.example .env
-if [ "$(id -u)" -eq 0 ]; then chown -R 1000:1000 data; else sed -i "s/^SMPLAYER_UID=.*/SMPLAYER_UID=$(id -u)/; s/^SMPLAYER_GID=.*/SMPLAYER_GID=$(id -g)/" .env; fi
+if [ "$(id -u)" -eq 0 ]; then
+  chown -R 1000:1000 data
+else
+  sed "s/^SMPLAYER_UID=.*/SMPLAYER_UID=$(id -u)/; s/^SMPLAYER_GID=.*/SMPLAYER_GID=$(id -g)/" .env > .env.tmp && mv .env.tmp .env
+fi
 
-# Official upstream package sources are used by default; optional mirrors can be set in .env
+# Official upstream package sources are used by default; optional build args can be set in .env
 docker compose up -d --build
 ```
 
-### Create the First Administrator & Verify
+### Create the First Administrator (Web Setup Primary) & Verify
 
-```bash
-# Verify health endpoint
-curl -fsS http://127.0.0.1:18100/api/health
+1. **First-Run Web Setup (Recommended)**: On first boot with 0 users, the server generates a one-time setup code printed to container logs and saved to `data/setup-code.txt` (`install.sh` also displays it directly). Open the web URL (e.g. `http://127.0.0.1:18100/` or your LAN URL), enter the setup code to create the first admin and sign in automatically. The code is invalidated immediately afterward.
+2. **CLI Creation (Alternative)**:
+   ```bash
+   # Verify health endpoint
+   curl -fsS http://127.0.0.1:18100/api/health
 
-# Create the initial admin account interactively (password must be at least 8 characters)
-docker compose exec smplayer smplayer useradd -config /config/config.json -admin admin
-```
+   # Create the initial admin account interactively (password must be at least 8 characters)
+   docker compose exec smplayer smplayer useradd -config /config/config.json -admin admin
+   ```
 
 > **Networking & Reverse-Proxy Notes**:
-> - `docker-compose.yml` binds strictly to **`127.0.0.1:18100`** by default (localhost only: Web player at `http://127.0.0.1:18100/`, Admin console at `http://127.0.0.1:18100/admin/`).
-> - To access directly from **other devices on your LAN**, set `SMPLAYER_BIND=0.0.0.0:18100` in `.env` and re-run `docker compose up -d` (using a reverse proxy with HTTPS is still strongly recommended).
-> - When running Docker behind a host Caddy/nginx reverse proxy, you **must configure `trusted_proxies`** in `config/config.json` (including the Docker bridge subnet, e.g. `["127.0.0.1", "::1", "172.16.0.0/12"]`) and set `"secure_cookies": true`; otherwise every request appears to come from the bridge gateway IP and **all users share a single login failure rate-limit bucket**. See [Reverse Proxy & HTTPS](docs/deploy.en.md#6-reverse-proxy--https-caddy--nginx).
+> - `install.sh` enables LAN access by default (`SMPLAYER_BIND=0.0.0.0:18100`, `secure_cookies: false`). The manual `.env.example` template defaults to **`127.0.0.1:18100`** (localhost only); set `SMPLAYER_BIND=0.0.0.0:18100` in `.env` and re-run `docker compose up -d` for direct LAN access.
+> - **HTTPS is mandatory for public internet access and Subsonic clients**. When running Docker behind a host Caddy/nginx reverse proxy, you **must configure `trusted_proxies`** in `config/config.json` (including the Docker bridge subnet, e.g. `["127.0.0.1", "::1", "172.16.0.0/12"]`) and set `"secure_cookies": true`; otherwise every request appears to come from the bridge gateway IP and **all users share a single login failure rate-limit bucket**. See [Reverse Proxy & HTTPS](docs/deploy.en.md#8-reverse-proxy--https-caddy--nginx).
 
 ---
 
@@ -167,7 +196,7 @@ To protect privacy and minimize third-party dependencies, **`online_metadata` de
 
 1. **Password Storage**: User passwords are stored solely as one-way `bcrypt` hashes (`users.pass_hash`). There is **no plaintext or reversible password storage** (legacy `app_pass_enc` / `login_pass_enc` columns were cleared in schema migration v9 and are never read or written). Session tokens are stored as SHA-256 hashes.
 2. **HTTPS Required for Subsonic**: Because reversible passwords are not stored, the Subsonic endpoint accepts password authentication only (`p=` plain or `enc:` hex), not `token + salt` (MD5) or `apiKey`. Always deploy behind HTTPS (Caddy/nginx reverse proxy or built-in TLS).
-3. **Safe Initial Setup**: No default password exists and strangers cannot self-register as administrators. Create the first admin using `smplayer useradd -admin` or one-time `SMPLAYER_ADMIN_USER` / `SMPLAYER_ADMIN_PASSWORD` environment variables (effective only when 0 users exist; remove immediately after setup).
+3. **Safe Initial Setup**: No default password exists and strangers cannot self-register as administrators. When 0 users exist, startup generates a one-time high-entropy setup code logged locally and written to `data/setup-code.txt` (`0600`) for web first-run setup (constant-time comparison, global failed-attempt invalidation, immediately deleted once the first user is created). Interactive CLI `smplayer useradd -admin` and one-time `SMPLAYER_ADMIN_USER` / `SMPLAYER_ADMIN_PASSWORD` environment variables remain available as alternatives.
 4. **Spoof-Resistant Client IP Rate Limiting**: Login, registration, and Subsonic auth share rate limits. By default `X-Forwarded-For` is ignored and client-spoofable `X-Real-IP` is **always** ignored; configure `trusted_proxies` to match your reverse proxy so real client IPs are parsed right-to-left from `X-Forwarded-For` securely.
 5. **Read-Only Music Access & Multi-Layer Safety Guards**: Music directories are opened strictly read-only with path-traversal and symlink-escape rejection. Unreadable subtrees, zero-audio roots (even when `.DS_Store` / `lost+found` / `@eaDir` remain), and emptied nested mount points preserve existing DB rows. If a scan would remove >50% and >20 existing audio files from a root, deletion is refused until confirmed via `smplayer scan -allow-removals` or the Admin console prompt.
 6. Vulnerability reporting: see [SECURITY.md](SECURITY.md).

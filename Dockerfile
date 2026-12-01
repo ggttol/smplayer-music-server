@@ -23,7 +23,7 @@ RUN npm --prefix admin run build
 FROM --platform=$BUILDPLATFORM golang:1.27 AS backend
 ARG TARGETOS
 ARG TARGETARCH
-ARG VERSION=v1.0.0
+ARG VERSION=v1.0.1
 ARG GOPROXY=""
 WORKDIR /src
 

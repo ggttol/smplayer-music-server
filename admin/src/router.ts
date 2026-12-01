@@ -18,11 +18,18 @@ export const router = createRouter({
 
 router.beforeEach(async (to) => {
   if (!session.ready) {
+    const mode = api
+      .authMode()
+      .then((m) => {
+        session.setupNeeded = !!m.setup_needed
+      })
+      .catch(() => {})
     try {
       session.me = await api.me()
     } catch {
       session.me = null
     }
+    await mode
     session.ready = true
   }
   const ok = !!session.me?.is_admin

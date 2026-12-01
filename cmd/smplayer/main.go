@@ -120,7 +120,7 @@ func main() {
 				time.Sleep(24 * time.Hour)
 			}
 		}()
-		serve(cfg, *cfgPath, st, a, log)
+		serve(cfg, st, a, log)
 	case "scan":
 		if cfg.Library != "local" {
 			die(errors.New("scan is only available when library is \"local\""))
@@ -159,6 +159,7 @@ func main() {
 			if err != nil {
 				die(err)
 			}
+			_ = os.Remove(cfg.SetupCodePath())
 			fmt.Println("created user", id)
 		} else {
 			var id int64
@@ -236,31 +237,34 @@ func runHealthcheck(cfg *config.Config) error {
 	return nil
 }
 
-func bootstrapFirstAdmin(ctx context.Context, a *auth.Auth, cfgPath string, log *slog.Logger) error {
+func logSetupCode(log *slog.Logger, code, filePath string) {
+	if code == "" {
+		return
+	}
+	log.Warn("首次设置管理员：打开网页 → 输入设置码 / First-time admin setup: open web UI -> enter setup code",
+		"code", code, "file", filePath)
+}
+
+func bootstrapFirstAdmin(ctx context.Context, a *auth.Auth, log *slog.Logger) error {
 	user := strings.TrimSpace(os.Getenv("SMPLAYER_ADMIN_USER"))
 	pass := os.Getenv("SMPLAYER_ADMIN_PASSWORD")
-	if user != "" || pass != "" {
-		if user == "" || pass == "" {
-			return errors.New("both SMPLAYER_ADMIN_USER and SMPLAYER_ADMIN_PASSWORD must be set together")
-		}
-		created, err := a.BootstrapAdmin(ctx, user, pass)
-		if err != nil {
-			return fmt.Errorf("bootstrap admin %q: %w", user, err)
-		}
-		if created {
-			log.Info("bootstrap admin created; remove SMPLAYER_ADMIN_PASSWORD from environment after setup", "username", user)
-		}
+	if user == "" && pass == "" {
 		return nil
 	}
-	n, err := a.UserCount(ctx)
-	if err == nil && n == 0 {
-		log.Warn("no users exist yet; create the first administrator via CLI",
-			"cmd", fmt.Sprintf("smplayer useradd -config %s -admin <username>", cfgPath))
+	if user == "" || pass == "" {
+		return errors.New("both SMPLAYER_ADMIN_USER and SMPLAYER_ADMIN_PASSWORD must be set together")
+	}
+	created, err := a.BootstrapAdmin(ctx, user, pass)
+	if err != nil {
+		return fmt.Errorf("bootstrap admin %q: %w", user, err)
+	}
+	if created {
+		log.Info("bootstrap admin created; remove SMPLAYER_ADMIN_PASSWORD from environment after setup", "username", user)
 	}
 	return nil
 }
 
-func serve(cfg *config.Config, cfgPath string, st *store.Store, a *auth.Auth, log *slog.Logger) {
+func serve(cfg *config.Config, st *store.Store, a *auth.Auth, log *slog.Logger) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	for _, d := range []string{cfg.CacheDir(), cfg.ArtDir()} {
@@ -268,7 +272,11 @@ func serve(cfg *config.Config, cfgPath string, st *store.Store, a *auth.Auth, lo
 			die(err)
 		}
 	}
-	if err := bootstrapFirstAdmin(ctx, a, cfgPath, log); err != nil {
+	if err := bootstrapFirstAdmin(ctx, a, log); err != nil {
+		die(err)
+	}
+	setupState, setupCode, err := auth.InitSetup(ctx, a, cfg.SetupCodePath())
+	if err != nil {
 		die(err)
 	}
 
@@ -357,7 +365,7 @@ func serve(cfg *config.Config, cfgPath string, st *store.Store, a *auth.Auth, lo
 	}()
 
 	srv := &api.Server{
-		S: st, Lib: lib, Auth: a, Stream: streamer, Art: artwork, Src: src, Jobs: runner,
+		S: st, Lib: lib, Auth: a, Setup: setupState, Stream: streamer, Art: artwork, Src: src, Jobs: runner,
 		Lyr: lyr, Net: podcast.New(cfg.LyricsProxy), Log: log, Web: web.FS(),
 		OnlineMetadata: onlineMeta, SourceURL: cfg.SourceURL,
 	}
@@ -498,7 +506,7 @@ func serve(cfg *config.Config, cfgPath string, st *store.Store, a *auth.Auth, lo
 		hs.Shutdown(sh)
 	}()
 	log.Info("listening", "addr", cfg.Listen, "library", cfg.Library, "online_metadata", onlineMeta, "tls", cfg.TLSCert != "", "version", version)
-	var err error
+	logSetupCode(log, setupCode, cfg.SetupCodePath())
 	if cfg.TLSCert != "" {
 		err = tlsserve.Serve(hs, cfg.Listen, cfg.TLSCert, cfg.TLSKey)
 	} else {

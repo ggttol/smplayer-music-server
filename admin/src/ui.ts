@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import type { Me } from './api'
 
-export const session = reactive<{ me: Me | null; ready: boolean }>({ me: null, ready: false })
+export const session = reactive<{ me: Me | null; ready: boolean; setupNeeded: boolean }>({ me: null, ready: false, setupNeeded: false })
 
 export const toastState = reactive<{ text: string }>({ text: '' })
 let toastTimer: number | undefined

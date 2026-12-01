@@ -77,6 +77,70 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.meJSON(r, u))
 }
 
+func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
+	n, err := s.Auth.UserCount(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if n > 0 {
+		if s.Setup != nil {
+			s.Setup.Invalidate()
+		}
+		httpErr(w, http.StatusConflict, auth.ErrAlreadySetup.Error())
+		return
+	}
+	var in struct{ Code, Username, Password string }
+	if readJSON(r, &in) != nil {
+		httpErr(w, http.StatusBadRequest, "请求格式错误")
+		return
+	}
+	if s.Setup == nil {
+		httpErr(w, http.StatusNotFound, auth.ErrSetupUnavailable.Error())
+		return
+	}
+	if s.Setup.Exhausted() {
+		httpErr(w, http.StatusTooManyRequests, auth.ErrSetupExhausted.Error())
+		return
+	}
+	ip := s.Auth.ClientIP(r)
+	keys := auth.SetupKeys(ip)
+	if s.Auth.Limit.Blocked(keys) {
+		httpErr(w, http.StatusTooManyRequests, "失败次数过多，请 15 分钟后再试")
+		return
+	}
+	if err := s.Setup.Verify(in.Code); err != nil {
+		switch {
+		case errors.Is(err, auth.ErrBadSetupCode):
+			s.Auth.Limit.NoteKeys(keys)
+			httpErr(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, auth.ErrSetupExhausted):
+			s.Auth.Limit.NoteKeys(keys)
+			httpErr(w, http.StatusTooManyRequests, err.Error())
+		default:
+			httpErr(w, http.StatusNotFound, err.Error())
+		}
+		return
+	}
+	tok, u, err := s.Auth.SetupAdmin(r.Context(), in.Username, in.Password, r.UserAgent())
+	if err != nil {
+		switch {
+		case errors.Is(err, auth.ErrAlreadySetup):
+			s.Setup.Invalidate()
+			httpErr(w, http.StatusConflict, err.Error())
+		case errors.Is(err, auth.ErrBadUsername), errors.Is(err, auth.ErrWeakPassword), errors.Is(err, auth.ErrUsernameTaken):
+			httpErr(w, http.StatusBadRequest, err.Error())
+		default:
+			s.fail(w, err)
+		}
+		return
+	}
+	s.Setup.Invalidate()
+	s.dropStatus()
+	s.Auth.SetCookie(w, tok)
+	writeJSON(w, s.meJSON(r, u))
+}
+
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := auth.SessionCookie(r); err == nil {
 		if expected := r.Header.Get("X-SMPlayer-User"); expected != "" {
